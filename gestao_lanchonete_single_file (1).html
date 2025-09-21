@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestão Lanchonete — Completo (Tema alternável)</title>
+
+  <!-- Fonts & libs -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <style>
+    :root{
+      --accent:#f97316; --muted:#64748b; --success:#10b981; --danger:#ef4444;
+      --bg-dark:#071029; --card-dark:#0b1220; --text-dark:#e6eef6;
+      --bg-light:#f7fafc; --card-light:#ffffff; --text-light:#0b1220;
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,var(--bg-dark) 0%, #021523 100%);color:var(--text-dark)}
+    body.light{background:var(--bg-light);color:var(--text-light)}
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:rgba(255,255,255,0.02);backdrop-filter: blur(4px);position:sticky;top:0;z-index:5}
+    header h1{font-size:18px;margin:0}
+    nav{display:flex;gap:10px}
+    .btn{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04);padding:8px 10px;border-radius:8px;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#06121b;border:none;font-weight:700}
+    .container{max-width:1200px;margin:18px auto;padding:12px}
+    .grid{display:grid;gap:14px}
+    .cols-3{grid-template-columns:1fr 420px 320px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    body.light .card{background:var(--card-light);box-shadow:0 2px 6px rgba(16,24,40,0.06)}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text], input[type=number], select, textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    body.light input, body.light select{border:1px solid #e6eef6;background:#fff}
+    .muted{color:var(--muted);font-size:13px}
+    .flex{display:flex;gap:8px;align-items:center}
+    .menu-list{max-height:260px;overflow:auto;margin-top:8px}
+    .menu-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:13px}
+    .totals{display:flex;gap:12px;flex-wrap:wrap}
+    .total-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px;min-width:140px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+    @media (max-width:1100px){.cols-3{grid-template-columns:1fr 1fr}} @media (max-width:720px){.cols-3{grid-template-columns:1fr}header{flex-direction:column;gap:8px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gestão Lanchonete — Completo</h1>
+    <nav>
+      <button id="themeToggle" class="btn">Tema</button>
+      <button id="exportBackupBtn" class="btn">Exportar Backup (JSON)</button>
+      <input id="importBackup" type="file" accept="application/json" style="display:none">
+      <button id="importBackupBtn" class="btn">Importar Backup</button>
+      <button id="downloadZipBtn" class="btn">Exportar ZIP (CSV)</button>
+      <button id="clearStorageBtn" class="btn">Resetar dados</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Pedidos -->
+    <section id="pedidosSection">
+      <div class="grid cols-3">
+        <div class="card">
+          <h2>Cardápio (Produtos & Extras)</h2>
+          <div class="muted small">Ao cadastrar, escolha tipo: produto ou extra. Extras aparecem no pedido como opcionais.</div>
+          <form id="addMenuForm">
+            <label>Nome</label>
+            <input id="menuName" required />
+            <label>Preço (R$)</label>
+            <input id="menuPrice" type="number" step="0.01" required />
+            <label>Tipo</label>
+            <select id="menuType"><option value="product">Produto</option><option value="extra">Extra</option></select>
+            <label>Categoria</label>
+            <input id="menuCategory" placeholder="Lanche / Bebida / Complemento" />
+            <div class="flex" style="margin-top:8px"><button class="btn primary" type="submit">Adicionar</button><button id="clearMenuBtn" class="btn" type="button">Limpar cardápio</button></div>
+          </form>
+          <div class="menu-list" id="menuList"></div>
+        </div>
+
+        <div class="card">
+          <h2>Novo Pedido</h2>
+          <form id="orderForm">
+            <label>Cliente</label>
+            <select id="orderClientSelect"></select>
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <input id="newClientName" placeholder="Nome novo cliente" />
+              <input id="newClientPhone" placeholder="Telefone (opcional)" />
+              <button id="addClientInline" class="btn" type="button">Cadastrar cliente</button>
+            </div>
+
+            <label style="margin-top:8px">Produto</label>
+            <select id="orderProduct"></select>
+            <label>Quantidade</label>
+            <input id="orderQty" type="number" min="1" value="1" />
+
+            <div id="extrasBox" style="margin-top:8px"></div>
+
+            <label>Observações</label>
+            <input id="orderNotes" placeholder="ex: sem cebola, sem maionese" />
+
+            <label style="margin-top:8px">Entrega</label>
+            <div class="flex"><label><input type="radio" name="deliveryType" value="none" checked>Retirar</label>
+            <label><input type="radio" name="deliveryType" value="fixed">Entrega R$<span id="defaultDeliveryLabel">4.00</span></label>
+            <label><input type="radio" name="deliveryType" value="custom">Entrega personalizada</label>
+            <input id="deliveryCustom" type="number" step="0.01" placeholder="R$" style="width:90px" /></div>
+
+            <div style="margin-top:10px" class="flex"><div class="muted">Total:</div><div id="orderTotal" style="font-weight:700">R$ 0,00</div></div>
+
+            <div style="margin-top:10px" class="flex"><button class="btn primary" type="submit">Finalizar Pedido</button><button id="clearOrder" class="btn" type="button">Limpar</button></div>
+          </form>
+
+          <h3 style="margin-top:12px">Pedidos em aberto</h3>
+          <table id="ordersTable"><thead><tr><th>Cliente</th><th>Itens</th><th>Total</th><th></th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div class="card">
+          <h2>Resumo Rápido</h2>
+          <div class="totals">
+            <div class="total-card"><div class="muted">Pedidos abertos</div><div id="countOpen">0</div></div>
+            <div class="total-card"><div class="muted">Vendas (R$)</div><div id="sumOpen">R$ 0,00</div></div>
+            <div class="total-card"><div class="muted">Ticket médio</div><div id="ticketAvg">R$ 0,00</div></div>
+          </div>
+          <div style="margin-top:12px" class="flex"><button id="exportExcelOrders" class="btn">Exportar pedidos (Excel)</button><button id="exportCSVOrders" class="btn">Exportar CSV</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gestão -->
+    <section id="gestaoSection" style="margin-top:18px">
+      <div class="grid cols-3">
+        <div class="card">
+          <h2>Lançamentos Financeiros</h2>
+          <form id="entryForm">
+            <label>Tipo</label>
+            <select id="entryType"><option value="purchase">Compra</option><option value="expense">Despesa</option><option value="salary">Salário</option><option value="sale">Venda</option></select>
+            <label>Descrição</label>
+            <input id="entryDesc" />
+            <label>Valor (R$)</label>
+            <input id="entryValue" type="number" step="0.01" />
+            <label>Data</label>
+            <input id="entryDate" type="date" />
+            <div style="margin-top:8px"><button class="btn primary" type="submit">Registrar</button></div>
+          </form>
+          <h3 style="margin-top:12px">Histórico</h3>
+          <table id="entriesTable"><thead><tr><th>Tipo</th><th>Desc</th><th>Valor</th><th>Data</th><th></th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div class="card">
+          <h2>Resumo Financeiro</h2>
+          <div class="totals" id="totalsBox">
+            <div class="total-card"><div class="muted">Vendas</div><div id="totalSales">R$ 0,00</div></div>
+            <div class="total-card"><div class="muted">Compras</div><div id="totalPurchases">R$ 0,00</div></div>
+            <div class="total-card"><div class="muted">Despesas</div><div id="totalExpenses">R$ 0,00</div></div>
+            <div class="total-card"><div class="muted">Salários</div><div id="totalSalaries">R$ 0,00</div></div>
+            <div class="total-card"><div class="muted">Lucro</div><div id="netProfit">R$ 0,00</div></div>
+          </div>
+          <canvas id="financeChart" style="max-width:100%;height:220px;margin-top:8px"></canvas>
+        </div>
+
+        <div class="card">
+          <h2>Extras & Configurações</h2>
+          <div class="muted small">Taxa padrão de entrega</div>
+          <div style="display:flex;gap:8px;margin-top:8px"><input id="defaultDelivery" type="number" step="0.01" value="4" style="width:100px" /><button id="saveDefaultDelivery" class="btn">Salvar</button></div>
+          <div style="margin-top:12px" class="muted small">Exportar dados</div>
+          <div style="display:flex;gap:8px;margin-top:8px"><button id="exportAllExcel" class="btn">Exportar tudo (Excel)</button><button id="exportAllCSV" class="btn">Exportar tudo (CSV)</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clientes -->
+    <section id="clientesSection" style="margin-top:18px">
+      <div class="grid cols-3">
+        <div class="card">
+          <h2>Cadastro de Clientes</h2>
+          <form id="clientForm">
+            <label>Nome</label>
+            <input id="clientName" required />
+            <label>Telefone</label>
+            <input id="clientPhone" />
+            <label>Endereço</label>
+            <input id="clientAddress" />
+            <div style="margin-top:8px"><button class="btn primary" type="submit">Cadastrar</button></div>
+          </form>
+          <h3 style="margin-top:12px">Lista de clientes</h3>
+          <table id="clientsTable"><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th></th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div class="card">
+          <h2>Top Clientes</h2>
+          <div id="topClientsList" style="max-height:240px;overflow:auto"></div>
+          <h3 style="margin-top:12px">Clientes Inativos</h3>
+          <div id="inactiveClients" style="max-height:160px;overflow:auto"></div>
+        </div>
+
+        <div class="card">
+          <h2>Métricas</h2>
+          <div class="muted small">Ticket médio geral</div>
+          <div style="margin-top:8px;font-weight:700" id="globalTicket">R$ 0,00</div>
+          <canvas id="clientsChart" style="max-width:100%;height:220px;margin-top:8px"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Relatórios -->
+    <section id="relatoriosSection" style="margin-top:18px">
+      <div class="grid cols-3">
+        <div class="card">
+          <h2>Mais Vendidos</h2>
+          <div id="topProducts" style="max-height:360px;overflow:auto"></div>
+        </div>
+
+        <div class="card">
+          <h2>Gráficos</h2>
+          <canvas id="productsChart" style="max-width:100%;height:240px"></canvas>
+        </div>
+
+        <div class="card">
+          <h2>Exportar Relatórios</h2>
+          <div style="display:flex;gap:8px;flex-direction:column"><button id="exportTopProducts" class="btn">Exportar Top Produtos</button><button id="exportTopClients" class="btn">Exportar Top Clientes</button></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Sistema completo de pedidos e gestão. Dados salvos localmente no navegador (localStorage).
+    </footer>
+  </main>
+
+  <script>
+    // ------------------------
+    // Helpers, estado e migração
+    // ------------------------
+    const STORAGE_KEY = 'gestao_lanchonete_full_v1';
+    let state = { menu: [], clients: [], orders: [], entries: [], config: { defaultDelivery: 4.0 }, __version: 2 };
+
+    function uid(prefix='') { return prefix + Math.random().toString(36).slice(2,9); }
+    function moneyBr(v){ return (Number(v)||0).toLocaleString('pt-BR',{ style:'currency', currency:'BRL' }); }
+
+    function loadState(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      try{
+        const parsed = JSON.parse(raw);
+        if(!parsed) return;
+        // migrate older schema -> new schema with ids
+        if(!parsed.__version || parsed.__version < 2){
+          const old = parsed;
+          const menu = (old.menu || []).map(it => ({ id: it.id || uid('m_'), name: it.name, price: Number(it.price||0), category: it.category||'', type: it.type || (it.type==='extra'?'extra':'product') }));
+          const clients = (old.clients || []).map(c => ({ id: c.id || uid('c_'), name: c.name, phone: c.phone||'', address: c.address||'', createdAt: c.createdAt || new Date().toISOString().slice(0,10) }));
+          const orders = (old.orders || []).map(o => {
+            const items = o.items || {};
+            // legacy productIdx -> map by index if possible
+            let productId = items.productIdx != null && menu[items.productIdx] ? menu[items.productIdx].id : (items.productId || null);
+            const extras = (items.extras || []).map(ei => (typeof ei === 'number' && menu[ei] ? menu[ei].id : ei));
+            return {
+              id: uid('o_'),
+              clientId: o.clientIdx != null ? (clients[o.clientIdx] ? clients[o.clientIdx].id : null) : (o.clientId || null),
+              clientName: o.clientName || '—',
+              items: { productId, productSnapshot: menu[items.productIdx] ? { name: menu[items.productIdx].name, price: menu[items.productIdx].price } : null, qty: items.qty || 1, extras },
+              itemsSummary: o.itemsSummary || '',
+              total: Number(o.total||0),
+              notes: o.notes||'',
+              delivery: Number(o.delivery||0),
+              createdAt: o.createdAt || new Date().toISOString().slice(0,10)
+            };
+          });
+          const entries = (old.entries || []).map(e => ({ id: e.id || uid('e_'), type: e.type, desc: e.desc, value: Number(e.value||0), date: e.date || new Date().toISOString().slice(0,10) }));
+          state = { menu, clients, orders, entries, config: old.config || { defaultDelivery:4 }, __version: 2 };
+          saveState();
+          return;
+        }
+        state = parsed;
+      }catch(e){
+        console.warn('localStorage inválido: ', e);
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+
+    function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    // --- Sample data if empty (with ids) ---
+    function ensureSample(){
+      if(!state.menu || state.menu.length===0){
+        state.menu = [
+          { id: uid('m_'), name:'X-Tudo', price:24.00, category:'Lanche', type:'product' },
+          { id: uid('m_'), name:'Batata Frita', price:8.00, category:'Acompanhamento', type:'product' },
+          { id: uid('m_'), name:'Bacon', price:2.00, category:'Extra', type:'extra' }
+        ];
+      }
+      if(!state.clients || state.clients.length===0){
+        state.clients = [{ id: uid('c_'), name:'Walk-in', phone:'', address:'', createdAt: new Date().toISOString().slice(0,10) }];
+      }
+      state.entries = state.entries || [];
+      state.orders = state.orders || [];
+      state.config = state.config || { defaultDelivery: 4.0 };
+      saveState();
+    }
+
+    // ------------------------
+    // DOM helpers
+    // ------------------------
+    const $ = id => document.getElementById(id);
+
+    // ------------------------
+    // Binding & init
+    // ------------------------
+    document.addEventListener('DOMContentLoaded', ()=>{
+      // Theme
+      const theme = localStorage.getItem('theme') || 'dark';
+      if(theme === 'light') document.body.classList.add('light');
+
+      // load state
+      loadState();
+      ensureSample();
+
+      bindUI();
+      renderAll();
+    });
+
+    function bindUI(){
+      // Menu add
+      $('addMenuForm').addEventListener('submit', ev=>{ ev.preventDefault();
+        const name=$('menuName').value.trim();
+        const price=Number($('menuPrice').value);
+        const type=$('menuType').value;
+        const category=$('menuCategory').value.trim();
+        if(!name||Number.isNaN(price)||price<=0){ alert('Nome e preço válidos são obrigatórios'); return; }
+        state.menu.push({ id: uid('m_'), name, price, category, type });
+        saveState(); renderMenu(); renderOrderSelectors(); ev.target.reset();
+      });
+      $('clearMenuBtn').addEventListener('click', ()=>{ if(confirm('Limpar todo o cardápio? Essa ação não altera pedidos antigos (eles guardam snapshot).')){ state.menu=[]; saveState(); renderAll(); }});
+
+      // client form
+      $('clientForm').addEventListener('submit', ev=>{ ev.preventDefault(); const name=$('clientName').value.trim(); if(!name){ alert('Nome obrigatório'); return; } const phone=$('clientPhone').value.trim(); const addr=$('clientAddress').value.trim(); state.clients.push({ id: uid('c_'), name, phone, address: addr, createdAt: new Date().toISOString().slice(0,10)}); saveState(); renderClients(); $('clientForm').reset(); });
+
+      // inline add client
+      $('addClientInline').addEventListener('click', ()=>{ const name=$('newClientName').value.trim(); if(!name){ alert('Informe o nome do cliente'); return; } const phone=$('newClientPhone').value.trim(); const c={ id: uid('c_'), name, phone, createdAt: new Date().toISOString().slice(0,10) }; state.clients.push(c); saveState(); renderClients(); populateClientSelect(); $('newClientName').value=''; $('newClientPhone').value=''; alert('Cliente cadastrado'); });
+
+      // orders
+      $('orderProduct').addEventListener('change', renderExtrasForProduct);
+      document.querySelectorAll('input[name="deliveryType"]').forEach(r=> r.addEventListener('change', updateOrderTotal));
+      $('deliveryCustom').addEventListener('input', updateOrderTotal);
+      $('orderQty').addEventListener('input', updateOrderTotal);
+      $('orderForm').addEventListener('submit', ev=>{ ev.preventDefault(); finalizeOrder(false); });
+      $('clearOrder').addEventListener('click', ()=>{ $('orderForm').reset(); renderExtrasForProduct(); updateOrderTotal(); });
+
+      // entries
+      $('entryForm').addEventListener('submit', ev=>{ ev.preventDefault(); const type=$('entryType').value; const desc=$('entryDesc').value.trim(); const value=Number($('entryValue').value)||0; const date=$('entryDate').value||new Date().toISOString().slice(0,10); state.entries.push({ id: uid('e_'), type, desc, value, date }); saveState(); renderEntries(); ev.target.reset(); });
+
+      // default delivery
+      $('saveDefaultDelivery').addEventListener('click', ()=>{ const v=Number($('defaultDelivery').value)||0; state.config.defaultDelivery = v; saveState(); alert('Taxa padrão salva: R$ '+v.toFixed(2)); renderOrderSelectors(); });
+
+      // exports
+      $('exportExcelOrders').addEventListener('click', ()=> exportOrdersExcel());
+      $('exportCSVOrders').addEventListener('click', ()=> exportOrdersCSV());
+      $('exportAllExcel').addEventListener('click', ()=> exportAllExcel());
+      $('exportAllCSV').addEventListener('click', ()=> exportAllCSV());
+      $('exportTopProducts').addEventListener('click', ()=> exportTopProducts());
+      $('exportTopClients').addEventListener('click', ()=> exportTopClients());
+      $('downloadZipBtn').addEventListener('click', ()=> downloadZipCSV());
+
+      // top-level buttons
+      $('themeToggle').addEventListener('click', ()=>{ document.body.classList.toggle('light'); localStorage.setItem('theme', document.body.classList.contains('light')?'light':'dark'); });
+      $('exportBackupBtn').addEventListener('click', ()=> exportBackupJSON());
+      $('importBackupBtn').addEventListener('click', ()=> $('importBackup').click());
+      $('importBackup').addEventListener('change', handleImportBackup);
+      $('clearStorageBtn').addEventListener('click', ()=>{ if(confirm('Resetar todos os dados salvos no navegador?')){ localStorage.removeItem(STORAGE_KEY); location.reload(); }});
+    }
+
+    // ------------------------
+    // Renderers
+    // ------------------------
+    function renderAll(){ renderMenu(); renderOrderSelectors(); renderClients(); renderOrders(); renderEntries(); computeReports(); }
+
+    function renderMenu(){ const el=$('menuList'); el.innerHTML=''; if(!state.menu.length){ el.innerHTML='<div class="muted">Nenhum item cadastrado.</div>'; return; } state.menu.forEach((m,i)=>{ const div=document.createElement('div'); div.className='menu-item'; div.innerHTML = `<div><strong>${m.name}</strong><div class="muted small">${m.type} • ${m.category||'—'} • ${moneyBr(m.price)}</div></div>`; const right=document.createElement('div'); right.className='actions'; const del=document.createElement('button'); del.className='btn'; del.textContent='Excluir'; del.addEventListener('click', ()=>{ if(confirm('Excluir item? Pedidos antigos manterão o snapshot do produto.')){ state.menu = state.menu.filter(x=> x.id !== m.id); saveState(); renderAll(); } }); right.appendChild(del); div.appendChild(right); el.appendChild(div); }); }
+
+    function renderOrderSelectors(){ const prodSel=$('orderProduct'); prodSel.innerHTML=''; const products = state.menu.filter(m=>m.type==='product'); if(products.length===0){ const opt=document.createElement('option'); opt.value=''; opt.textContent='--- Sem produtos ---'; prodSel.appendChild(opt); prodSel.disabled=true; $('orderQty').disabled=true; } else { prodSel.disabled=false; $('orderQty').disabled=false; products.forEach((p)=>{ const opt=document.createElement('option'); opt.value = p.id; opt.textContent = `${p.name} — ${moneyBr(p.price)}`; prodSel.appendChild(opt); }); } populateClientSelect(); $('defaultDelivery').value = state.config.defaultDelivery || 4; $('defaultDeliveryLabel').textContent = Number(state.config.defaultDelivery||4).toFixed(2); renderExtrasForProduct(); updateOrderTotal(); }
+
+    function populateClientSelect(){ const sel=$('orderClientSelect'); sel.innerHTML=''; if(state.clients.length===0){ const opt=document.createElement('option'); opt.value=''; opt.textContent='--- Sem clientes ---'; sel.appendChild(opt); sel.disabled=true; } else { sel.disabled=false; state.clients.forEach((c)=>{ const opt=document.createElement('option'); opt.value=c.id; opt.textContent = `${c.name} ${c.phone?('• '+c.phone):''}`; sel.appendChild(opt); }); const walk = document.createElement('option'); walk.value = 'walkin'; walk.textContent = 'Cliente não cadastrado (inserir nome abaixo)'; sel.appendChild(walk); } }
+
+    function renderExtrasForProduct(){ const box=$('extrasBox'); box.innerHTML=''; const selVal = $('orderProduct').value; if(!selVal){ box.innerHTML='<div class="muted">Selecione um produto para ver extras</div>'; return; } const extras = state.menu.filter(m=>m.type==='extra'); if(extras.length===0){ box.innerHTML='<div class="muted">Nenhum extra cadastrado.</div>'; return; } box.innerHTML='<div class="muted small">Selecione extras (cada extra tem custo adicional)</div>'; extras.forEach((ex)=>{ const id='extra_'+ex.id; const row=document.createElement('div'); row.style.display='flex'; row.style.alignItems='center'; row.style.gap='8px'; const cb=document.createElement('input'); cb.type='checkbox'; cb.value = ex.id; cb.id = id; cb.addEventListener('change', updateOrderTotal); const lbl=document.createElement('label'); lbl.htmlFor=id; lbl.textContent = `${ex.name} (+${moneyBr(ex.price)})`; row.appendChild(cb); row.appendChild(lbl); box.appendChild(row); }); }
+
+    // Clients
+    function renderClients(){ const tbody=document.querySelector('#clientsTable tbody'); tbody.innerHTML=''; state.clients.forEach((c,i)=>{ const tr=document.createElement('tr'); tr.innerHTML = `<td>${c.name}</td><td>${c.phone||''}</td><td>${c.address||''}</td><td></td>`; const btnCell = tr.querySelector('td:last-child'); const del = document.createElement('button'); del.textContent='Excluir'; del.className='btn'; del.addEventListener('click', ()=>{ if(confirm('Excluir cliente? Isso não apagará pedidos já registrados.')){ state.clients = state.clients.filter(cc => cc.id !== c.id); saveState(); renderClients(); populateClientSelect(); } }); btnCell.appendChild(del); tbody.appendChild(tr); }); }
+
+    // Orders
+    function renderOrders(){ const tbody = document.querySelector('#ordersTable tbody'); tbody.innerHTML=''; let sum=0; state.orders.forEach((o, i)=>{ sum += Number(o.total) || 0; const tr=document.createElement('tr'); tr.innerHTML = `<td>${o.clientName||'—'}</td><td>${o.itemsSummary}</td><td>${moneyBr(o.total)}</td><td></td>`; const cell = tr.querySelector('td:last-child'); const btnDel = document.createElement('button'); btnDel.textContent='Excluir'; btnDel.className='btn'; btnDel.addEventListener('click', ()=>{ if(confirm('Excluir pedido?')){ state.orders = state.orders.filter(x=> x.id !== o.id); saveState(); renderOrders(); computeReports(); } }); const btnFinish = document.createElement('button'); btnFinish.textContent='Marcar como pago'; btnFinish.className='btn primary'; btnFinish.style.marginLeft='6px'; btnFinish.addEventListener('click', ()=>{ // mark as paid -> create entry
+        state.entries.push({ id: uid('e_'), type:'sale', desc:`Venda - ${o.itemsSummary} (${o.clientName||'—'})`, value: Number(o.total)||0, date: new Date().toISOString().slice(0,10) }); state.orders = state.orders.filter(x=> x.id !== o.id); saveState(); renderAll(); alert('Pedido marcado como pago e registrado como venda.'); }); cell.appendChild(btnDel); cell.appendChild(btnFinish); tbody.appendChild(tr); }); $('countOpen').textContent = state.orders.length; $('sumOpen').textContent = moneyBr(sum); $('ticketAvg').textContent = moneyBr(state.orders.length? (sum/state.orders.length):0); }
+
+    // Entries
+    function renderEntries(){ const tbody=document.querySelector('#entriesTable tbody'); tbody.innerHTML=''; state.entries.forEach((e,i)=>{ const tr=document.createElement('tr'); tr.innerHTML = `<td>${e.type}</td><td>${e.desc||''}</td><td>${moneyBr(e.value)}</td><td>${e.date||''}</td><td></td>`; const btnCell = tr.querySelector('td:last-child'); const del = document.createElement('button'); del.textContent='Excluir'; del.className='btn'; del.addEventListener('click', ()=>{ if(confirm('Excluir lançamento?')){ state.entries = state.entries.filter(x=> x.id !== e.id); saveState(); renderEntries(); computeReports(); } }); btnCell.appendChild(del); tbody.appendChild(tr); }); computeReports(); }
+
+    // ------------------------
+    // Business logic
+    // ------------------------
+    function getSelectedExtras(){ const inputs = Array.from(document.querySelectorAll('#extrasBox input[type="checkbox"]:checked')); return inputs.map(i=> i.value); }
+
+    function findMenuItemById(id){ return state.menu.find(m=> m.id === id) || null; }
+
+    function updateOrderTotal(){ const prodId = $('orderProduct').value; if(!prodId){ $('orderTotal').textContent = moneyBr(0); return; } const qty = Number($('orderQty').value) || 1; const product = findMenuItemById(prodId); const base = product ? Number(product.price||0) : 0; const extrasIds = getSelectedExtras(); const extrasSum = extrasIds.reduce((acc, exId)=> acc + (Number(findMenuItemById(exId)?.price || 0)), 0); let deliveryType = document.querySelector('input[name="deliveryType"]:checked').value; let delivery = 0; if(deliveryType === 'fixed') delivery = Number(state.config.defaultDelivery || 4); if(deliveryType === 'custom') delivery = Number($('deliveryCustom').value)||0; const total = (base + extrasSum) * qty + delivery; $('orderTotal').textContent = moneyBr(total); }
+
+    function finalizeOrder(indexOrFalse){
+      if(typeof indexOrFalse === 'number'){ return; } // reserved (not used)
+      const prodId = $('orderProduct').value; if(!prodId){ alert('Selecione um produto válido.'); return; }
+      const product = findMenuItemById(prodId); const qty = Number($('orderQty').value)||1; const extrasIds = getSelectedExtras(); const extrasItems = extrasIds.map(id => findMenuItemById(id)).filter(Boolean); let deliveryType = document.querySelector('input[name="deliveryType"]:checked').value; let delivery=0; if(deliveryType==='fixed') delivery = Number(state.config.defaultDelivery||4); if(deliveryType==='custom') delivery = Number($('deliveryCustom').value)||0;
+      // client
+      let clientId = $('orderClientSelect').value; let clientName=''; if(clientId === 'walkin' || clientId === ''){ const nameInline = $('newClientName').value.trim(); const phoneInline = $('newClientPhone').value.trim(); if(nameInline){ const c={ id: uid('c_'), name: nameInline, phone: phoneInline, createdAt: new Date().toISOString().slice(0,10) }; state.clients.push(c); saveState(); renderClients(); populateClientSelect(); clientName = nameInline; clientId = c.id; } else { clientName = 'Cliente não cadastrado'; clientId = null; } } else { const c = state.clients.find(x=> x.id === clientId); clientName = c ? c.name : 'Cliente não cadastrado'; }
+      const itemsSummary = `${product ? product.name : 'Produto'}${extrasItems.length ? (' + ' + extrasItems.map(e=> e.name).join(', ')) : ''} x${qty}`;
+      const total = ((product ? Number(product.price) : 0) + extrasItems.reduce((a,b)=> a + Number(b.price||0),0)) * qty + Number(delivery||0);
+      const order = { id: uid('o_'), clientId: clientId, clientName, items: { productId: prodId, productSnapshot: { name: product?.name, price: product?.price }, qty, extras: extrasIds }, itemsSummary, total, notes: $('orderNotes').value.trim(), delivery: Number(delivery||0), createdAt: new Date().toISOString().slice(0,10) };
+      state.orders.push(order); saveState(); renderOrders(); computeReports(); alert('Pedido criado com sucesso!'); $('orderForm').reset(); renderExtrasForProduct(); updateOrderTotal();
+    }
+
+    // ------------------------
+    // Reports & charts
+    // ------------------------
+    function computeReports(){
+      // Top products (from open orders)
+      const productCounts = {}; const productRevenue = {};
+      state.orders.forEach(o => { if(o.items && o.items.productId){ const pId = o.items.productId; const name = o.items.productSnapshot?.name || findMenuItemById(pId)?.name || 'Desconhecido'; productCounts[name] = (productCounts[name]||0) + (o.items.qty||1); productRevenue[name] = (productRevenue[name]||0) + (o.total||0); }});
+      const productsArray = Object.keys(productCounts).map(k=>({name:k,qty:productCounts[k],revenue:productRevenue[k]||0})).sort((a,b)=>b.qty-a.qty);
+      const topProductsDiv = $('topProducts'); topProductsDiv.innerHTML=''; productsArray.forEach(p=>{ const d=document.createElement('div'); d.style.padding='6px 0'; d.textContent = `${p.name} — ${p.qty} un — ${moneyBr(p.revenue)}`; topProductsDiv.appendChild(d); });
+
+      // charts
+      renderChart('productsChart', productsArray.map(p=>p.name), productsArray.map(p=>p.qty), 'Produtos mais vendidos');
+
+      // top clients
+      const clientMap = {};
+      state.orders.forEach(o=>{ const name = o.clientName || '—'; clientMap[name] = clientMap[name] || { name, count:0, revenue:0 }; clientMap[name].count += 1; clientMap[name].revenue += Number(o.total)||0; });
+      const clientsArr = Object.values(clientMap).sort((a,b)=>b.revenue-a.revenue);
+      const topClientsDiv = $('topClientsList'); topClientsDiv.innerHTML=''; clientsArr.forEach(c=>{ const d=document.createElement('div'); d.style.padding='6px 0'; d.textContent = `${c.name} — ${c.count} pedidos — ${moneyBr(c.revenue)}`; topClientsDiv.appendChild(d); });
+
+      const inactive = state.clients.filter(c=> !state.orders.some(o=> o.clientId === c.id));
+      const inactiveDiv = $('inactiveClients'); inactiveDiv.innerHTML=''; inactive.forEach(ic=>{ const d=document.createElement('div'); d.style.padding='4px 0'; d.textContent = `${ic.name} ${ic.phone?('• '+ic.phone):''}`; inactiveDiv.appendChild(d); });
+
+      renderChart('clientsChart', clientsArr.map(c=>c.name), clientsArr.map(c=>c.revenue), 'Top clientes (R$)');
+
+      // ticket médio (usando pedidos abertos)
+      const totalRevenue = state.orders.reduce((s,o)=>s + Number(o.total||0), 0);
+      const ticket = state.orders.length ? (totalRevenue / state.orders.length) : 0; $('globalTicket').textContent = moneyBr(ticket);
+
+      // finance summarization (entries)
+      const sums = { sale:0, purchase:0, expense:0, salary:0 };
+      state.entries.forEach(e=> { sums[e.type] = (sums[e.type]||0) + Number(e.value||0); });
+      $('totalSales').textContent = moneyBr(sums.sale);
+      $('totalPurchases').textContent = moneyBr(sums.purchase);
+      $('totalExpenses').textContent = moneyBr(sums.expense);
+      $('totalSalaries').textContent = moneyBr(sums.salary);
+      const profit = (sums.sale || 0) - ((sums.purchase||0) + (sums.expense||0) + (sums.salary||0)); $('netProfit').textContent = moneyBr(profit);
+
+      renderChart('financeChart', ['Vendas','Compras','Despesas','Salários'], [sums.sale||0, sums.purchase||0, sums.expense||0, sums.salary||0], 'Resumo Financeiro');
+    }
+
+    // simple chart renderer using Chart.js
+    function renderChart(canvasId, labels, data, title){ try{ const c = $(canvasId); if(!c) return; if(c._chart) c._chart.destroy(); const ctx = c.getContext('2d'); c._chart = new Chart(ctx, { type:'bar', data:{ labels, datasets:[{ label:title, data }] }, options:{ responsive:true, plugins:{legend:{display:false}} } }); }catch(e){ console.warn('Erro gráfico',e); } }
+
+    // ------------------------
+    // Exports: Excel/CSV/ZIP/Backup
+    // ------------------------
+    function exportOrdersExcel(){
+      const wb = XLSX.utils.book_new();
+      const wsData = [ ['Cliente','Itens','Total','Notas','Entrega','Data'] ];
+      state.orders.forEach(o=> wsData.push([ o.clientName, o.itemsSummary, Number(o.total), o.notes||'', o.delivery||0, o.createdAt || '' ]));
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      XLSX.utils.book_append_sheet(wb, ws, 'Pedidos');
+      XLSX.writeFile(wb, 'pedidos.xlsx');
+    }
+
+    function exportOrdersCSV(){
+      const rows = [['Cliente','Itens','Total','Notas','Entrega','Data']];
+      state.orders.forEach(o=> rows.push([o.clientName,o.itemsSummary,Number(o.total),o.notes||'',o.delivery||0,o.createdAt||'']));
+      const csv = rows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='pedidos.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function exportAllExcel(){
+      const wb=XLSX.utils.book_new();
+      const oData=[['Cliente','Itens','Total','Notas','Entrega','Data']]; state.orders.forEach(o=> oData.push([o.clientName,o.itemsSummary,Number(o.total),o.notes||'',o.delivery||0,o.createdAt||''])); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(oData),'Pedidos');
+      const cData=[['Nome','Telefone','Endereço','Criado']]; state.clients.forEach(c=> cData.push([c.name,c.phone||'',c.address||'',c.createdAt||''])); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(cData),'Clientes');
+      const eData=[['Tipo','Descricao','Valor','Data']]; state.entries.forEach(e=> eData.push([e.type,e.desc||'',Number(e.value||0),e.date||''])); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(eData),'Lancamentos');
+      XLSX.writeFile(wb,'gestao_completa.xlsx');
+    }
+
+    function exportAllCSV(){
+      // download three CSVs one by one
+      // orders
+      exportOrdersCSV();
+      // clients
+      const clientsRows = [['Nome','Telefone','Endereço','Criado']].concat(state.clients.map(c=>[c.name,c.phone||'',c.address||'',c.createdAt||'']));
+      const csvClients = clientsRows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blobC = new Blob([csvClients],{type:'text/csv'}); const urlC = URL.createObjectURL(blobC); const aC = document.createElement('a'); aC.href = urlC; aC.download = 'clientes.csv'; aC.click(); URL.revokeObjectURL(urlC);
+      // entries
+      const entriesRows = [['Tipo','Descricao','Valor','Data']].concat(state.entries.map(e=>[e.type,e.desc||'',Number(e.value||0),e.date||'']));
+      const csvE = entriesRows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blobE = new Blob([csvE],{type:'text/csv'}); const urlE = URL.createObjectURL(blobE); const aE = document.createElement('a'); aE.href = urlE; aE.download = 'lancamentos.csv'; aE.click(); URL.revokeObjectURL(urlE);
+    }
+
+    function exportTopProducts(){
+      const prodCounts={}; state.orders.forEach(o=>{ if(o.items && o.items.productId){ const name = o.items.productSnapshot?.name || findMenuItemById(o.items.productId)?.name || 'Desconhecido'; prodCounts[name] = (prodCounts[name]||0) + (o.items.qty||1); }});
+      const arr = Object.keys(prodCounts).map(k=> [k, prodCounts[k]]);
+      const csv = [['Produto','Quantidade']].concat(arr).map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob=new Blob([csv],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='top_produtos.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function exportTopClients(){
+      const map={}; state.orders.forEach(o=>{ const name=o.clientName||'—'; map[name]=(map[name]||0)+ (Number(o.total)||0); }); const arr=Object.keys(map).map(k=>[k,map[k]]);
+      const csv=[['Cliente','Valor']].concat(arr).map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob=new Blob([csv],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='top_clientes.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    async function downloadZipCSV(){
+      const zip = new JSZip();
+      // pedidos.csv
+      const ordersRows = [['Cliente','Itens','Total','Notas','Entrega','Data']].concat(state.orders.map(o=>[o.clientName,o.itemsSummary,Number(o.total),o.notes||'',o.delivery||0,o.createdAt||'']));
+      const csvOrders = ordersRows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      zip.file('pedidos.csv', csvOrders);
+      // clientes.csv
+      const clientsRows = [['Nome','Telefone','Endereço','Criado']].concat(state.clients.map(c=>[c.name,c.phone||'',c.address||'',c.createdAt||'']));
+      const csvClients = clientsRows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      zip.file('clientes.csv', csvClients);
+      // lancamentos.csv
+      const entriesRows = [['Tipo','Descricao','Valor','Data']].concat(state.entries.map(e=>[e.type,e.desc||'',Number(e.value||0),e.date||'']));
+      const csvEntries = entriesRows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      zip.file('lancamentos.csv', csvEntries);
+      const content = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(content); const a = document.createElement('a'); a.href = url; a.download = 'gestao_export_csvs.zip'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Backup JSON export/import
+    function exportBackupJSON(){
+      const data = JSON.stringify(state, null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'gestao_completa.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function handleImportBackup(e){
+      const file = e.target.files[0];
+      if(!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        try{
+          const parsed = JSON.parse(ev.target.result);
+          if(!confirm('Deseja sobrescrever os dados atuais com este backup?')) return;
+          // basic validation
+          if(!parsed.menu || !parsed.clients){ alert('Backup inválido'); return; }
+          state = parsed;
+          state.__version = 2;
+          saveState();
+          alert('Backup restaurado com sucesso. A página será recarregada.'); location.reload();
+        }catch(err){ alert('Erro ao importar backup: '+err.message); }
+      };
+      reader.readAsText(file);
+      // reset input
+      e.target.value = '';
+    }
+
+    // ------------------------
+    // Utility & actions
+    // ------------------------
+    function downloadObjectAsJson(obj, filename){
+      const blob = new Blob([JSON.stringify(obj,null,2)], {type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function downloadFile(content, filename, mime='text/plain'){
+      const blob = new Blob([content], { type: mime }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // ------------------------
+    // ZIP / CSV helpers already above
+    // ------------------------
+
+    // ------------------------
+    // Clients & top lists already handled in computeReports
+    // ------------------------
+
+    // ------------------------
+    // Initial small functions for compatibility
+    // ------------------------
+    // Ensure functions exist for some referenced elements used earlier
+    // (renderEntries/renderOrders already defined)
+    // ------------------------
+
+    // Final call to set initial render
+    // (already called on load)
+  </script>
+</body>
+</html>
